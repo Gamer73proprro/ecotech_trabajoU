@@ -1,8 +1,6 @@
 from datetime import date
 
-from pydantic import BaseModel, Field, field_validator, model_validator
-
-from utils.input_validator import InputValidator
+from pydantic import BaseModel, Field, field_validator
 
 
 class DepartmentCreateRequest(BaseModel):
@@ -67,15 +65,6 @@ class ProjectCreateRequest(BaseModel):
             raise ValueError("El nombre y la descripción del proyecto son obligatorios.")
         return cleaned
 
-    @model_validator(mode="after")
-    def validate_project_dates(self) -> "ProjectCreateRequest":
-        if self.end_date < self.start_date:
-            raise ValueError(
-                "La fecha de término no puede ser anterior a la fecha de inicio."
-            )
-        return self
-
-
 class ProjectCreateResponse(BaseModel):
     project_id: int
 
@@ -84,15 +73,9 @@ class TimeEntryRequest(BaseModel):
     work_date: date
     minutes_worked: int = Field(
         strict=True,
-        description="Duración trabajada en minutos (mínimo 30, máximo 720).",
+        description="Duración trabajada en minutos.",
     )
     description: str | None = Field(default=None, max_length=500)
-
-    @field_validator("minutes_worked")
-    @classmethod
-    def validate_work_time(cls, value: int) -> int:
-        InputValidator.validate_work_time(value)
-        return value
 
 
 class TimeEntryResponse(BaseModel):

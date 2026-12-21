@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, Path, status
 
 from api.dependencies import get_current_user, get_user_management_user, get_user_service
 from api.schemas.users import (
@@ -10,7 +10,6 @@ from api.schemas.users import (
 )
 from api.services.user_service import UserService
 from models.accounts.user import User
-from security.auth.pass_hasher import PassHasher
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -42,9 +41,7 @@ def get_user(
     user_id: int = Path(gt=0),
     user_service: UserService = Depends(get_user_service),
 ) -> UserResponse:
-    user = user_service.get_user(user_id=user_id)
-    if user is None:
-        raise HTTPException(status_code=404, detail="No se encontró el usuario.")
+    user = user_service.require_user(user_id=user_id)
     return _user_response(user, user_id)
 
 
@@ -58,19 +55,13 @@ def create_user(
     request: UserCreateRequest,
     user_service: UserService = Depends(get_user_service),
 ) -> UserCreateResponse:
-    try:
-        user_id = user_service.create_user(
-            username=request.username,
-            email=request.email,
-            employee_id=request.employee_id,
-            password_hash=PassHasher.hash_password(request.password),
-            role_id=request.role_id,
-        )
-    except ValueError as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="No se pudo crear el usuario por un conflicto con datos existentes.",
-        ) from error
+    user_id = user_service.create_user(
+        username=request.username,
+        email=request.email,
+        employee_id=request.employee_id,
+        password=request.password,
+        role_id=request.role_id,
+    )
     return UserCreateResponse(user_id=user_id)
 
 
@@ -84,34 +75,13 @@ def update_user(
     user_id: int = Path(gt=0),
     user_service: UserService = Depends(get_user_service),
 ) -> UserResponse:
-    password_hash = (
-        PassHasher.hash_password(request.password)
-        if request.password is not None
-        else None
+    user = user_service.update_user(
+        user_id=user_id,
+        username=request.username,
+        email=request.email,
+        password=request.password,
+        role_id=request.role_id,
     )
-    try:
-        updated = user_service.update_user(
-            user_id=user_id,
-            username=request.username,
-            email=request.email,
-            password_hash=password_hash,
-            role_id=request.role_id,
-        )
-    except ValueError as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="No se pudo actualizar el usuario por un conflicto con datos existentes.",
-        ) from error
-
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No se encontró el usuario o no hubo cambios.",
-        )
-
-    user = user_service.get_user(user_id=user_id)
-    if user is None:
-        raise HTTPException(status_code=404, detail="No se encontró el usuario.")
     return _user_response(user, user_id)
 
 
@@ -124,11 +94,7 @@ def deactivate_user(
     user_id: int = Path(gt=0),
     user_service: UserService = Depends(get_user_service),
 ) -> UserStateResponse:
-    if not user_service.deactivate_user(user_id):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="No se pudo desactivar el usuario; puede que no exista o ya esté inactivo.",
-        )
+    user_service.deactivate_user(user_id)
     return UserStateResponse(user_id=user_id, account_enabled=False)
 
 
@@ -141,9 +107,5 @@ def activate_user(
     user_id: int = Path(gt=0),
     user_service: UserService = Depends(get_user_service),
 ) -> UserStateResponse:
-    if not user_service.activate_user(user_id):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="No se pudo activar el usuario; puede que no exista o ya esté activo.",
-        )
+    user_service.activate_user(user_id)
     return UserStateResponse(user_id=user_id, account_enabled=True)

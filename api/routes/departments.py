@@ -1,13 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
-from mysql.connector import IntegrityError
+from fastapi import APIRouter, Depends, Path, Response, status
 
-from api.dependencies import (
-    get_department_employees_repository,
-    get_department_repository,
-    get_employee_repository,
-    get_manager_repository,
-    get_user_management_user,
-)
+from api.dependencies import get_department_service, get_user_management_user
 from api.schemas.operations import (
     DepartmentCreateRequest,
     DepartmentCreateResponse,
@@ -16,12 +9,7 @@ from api.schemas.operations import (
     DepartmentResponse,
     EmployeeSummaryResponse,
 )
-from database.repositories.department.department_employees_repository import (
-    DepartmentEmployeesRepository,
-)
-from database.repositories.department.department_repository import DepartmentRepository
-from database.repositories.entities.employee_repository import EmployeeRepository
-from database.repositories.entities.manager_repository import ManagerRepository
+from api.services.department_service import DepartmentService
 from models.operation.department import Department
 
 router = APIRouter(prefix="/departments", tags=["departments"])
@@ -53,12 +41,9 @@ def _department_response(department: Department) -> DepartmentResponse:
 )
 def get_department(
     department_id: int = Path(gt=0),
-    department_repository: DepartmentRepository = Depends(get_department_repository),
+    department_service: DepartmentService = Depends(get_department_service),
 ) -> DepartmentResponse:
-    department = department_repository.get_department_by_id(department_id)
-    if department is None:
-        raise HTTPException(status_code=404, detail="No se encontró el departamento.")
-    return _department_response(department)
+    return _department_response(department_service.get_department(department_id))
 
 
 @router.post(
@@ -69,21 +54,12 @@ def get_department(
 )
 def create_department(
     request: DepartmentCreateRequest,
-    department_repository: DepartmentRepository = Depends(get_department_repository),
-    manager_repository: ManagerRepository = Depends(get_manager_repository),
+    department_service: DepartmentService = Depends(get_department_service),
 ) -> DepartmentCreateResponse:
-    if manager_repository.get_manager_by_id(request.manager_id) is None:
-        raise HTTPException(status_code=404, detail="No se encontró el manager.")
-    try:
-        department_id = department_repository.create_department(
-            request.department_name,
-            request.manager_id,
-        )
-    except IntegrityError as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="No se pudo crear el departamento por un conflicto de datos.",
-        ) from error
+    department_id = department_service.create_department(
+        request.department_name,
+        request.manager_id,
+    )
     return DepartmentCreateResponse(department_id=department_id)
 
 
@@ -95,21 +71,12 @@ def create_department(
 def assign_department_manager(
     request: DepartmentManagerRequest,
     department_id: int = Path(gt=0),
-    department_repository: DepartmentRepository = Depends(get_department_repository),
-    manager_repository: ManagerRepository = Depends(get_manager_repository),
+    department_service: DepartmentService = Depends(get_department_service),
 ) -> DepartmentResponse:
-    if department_repository.get_department_by_id(department_id) is None:
-        raise HTTPException(status_code=404, detail="No se encontró el departamento.")
-    if manager_repository.get_manager_by_id(request.manager_id) is None:
-        raise HTTPException(status_code=404, detail="No se encontró el manager.")
-
-    department_repository.assing_manager_to_department(
+    department = department_service.assign_manager(
         department_id,
         request.manager_id,
     )
-    department = department_repository.get_department_by_id(department_id)
-    if department is None:
-        raise HTTPException(status_code=404, detail="No se encontró el departamento.")
     return _department_response(department)
 
 
@@ -121,26 +88,9 @@ def assign_department_manager(
 def add_department_employee(
     request: DepartmentEmployeeRequest,
     department_id: int = Path(gt=0),
-    department_repository: DepartmentRepository = Depends(get_department_repository),
-    employee_repository: EmployeeRepository = Depends(get_employee_repository),
-    department_employees_repository: DepartmentEmployeesRepository = Depends(
-        get_department_employees_repository
-    ),
+    department_service: DepartmentService = Depends(get_department_service),
 ) -> Response:
-    if department_repository.get_department_by_id(department_id) is None:
-        raise HTTPException(status_code=404, detail="No se encontró el departamento.")
-    if employee_repository.get_employee_by_id(request.employee_id) is None:
-        raise HTTPException(status_code=404, detail="No se encontró el empleado.")
-    try:
-        department_employees_repository.add_employee_to_department(
-            department_id,
-            request.employee_id,
-        )
-    except IntegrityError as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="El empleado ya está asociado al departamento.",
-        ) from error
+    department_service.add_employee(department_id, request.employee_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -152,25 +102,7 @@ def add_department_employee(
 def remove_department_employee(
     department_id: int = Path(gt=0),
     employee_id: int = Path(gt=0),
-    department_repository: DepartmentRepository = Depends(get_department_repository),
-    department_employees_repository: DepartmentEmployeesRepository = Depends(
-        get_department_employees_repository
-    ),
+    department_service: DepartmentService = Depends(get_department_service),
 ) -> Response:
-    department = department_repository.get_department_by_id(department_id)
-    if department is None:
-        raise HTTPException(status_code=404, detail="No se encontró el departamento.")
-    if all(
-        employee.get_employee_id() != employee_id
-        for employee in department.get_employees()
-    ):
-        raise HTTPException(
-            status_code=404,
-            detail="El empleado no está asociado al departamento.",
-        )
-
-    department_employees_repository.remove_employee_from_department(
-        department_id,
-        employee_id,
-    )
+    department_service.remove_employee(department_id, employee_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

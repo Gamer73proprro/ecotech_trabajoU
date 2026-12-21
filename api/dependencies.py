@@ -21,6 +21,9 @@ from database.repositories.project.project_time_entry_repository import (
     ProjectTimeEntryRepository,
 )
 from api.services.user_service import UserService
+from api.services.department_service import DepartmentService
+from api.services.external_service import ExternalService
+from api.services.project_service import ProjectService
 from models.accounts.user import User
 from services.currency_service import CurrencyService
 from services.weather_service import WeatherService
@@ -111,6 +114,13 @@ def get_currency_service() -> CurrencyService:
     return CurrencyService()
 
 
+def get_external_service(
+    weather_service=Depends(get_weather_service),
+    currency_service=Depends(get_currency_service),
+) -> ExternalService:
+    return ExternalService(weather_service, currency_service)
+
+
 def get_person_repository(
     db_connection=Depends(get_db_connection),
 ) -> PersonRepository:
@@ -176,4 +186,34 @@ def get_project_time_entry_repository(
         db_connection,
         project_repository,
         employee_repository,
+    )
+
+
+def get_department_service(
+    department_repository=Depends(get_department_repository),
+    manager_repository=Depends(get_manager_repository),
+    employee_repository=Depends(get_employee_repository),
+    department_employees_repository=Depends(get_department_employees_repository),
+) -> DepartmentService:
+    return DepartmentService(
+        department_repository,
+        manager_repository,
+        employee_repository,
+        department_employees_repository,
+    )
+
+
+def get_project_service(
+    project_repository=Depends(get_project_repository),
+    department_repository=Depends(get_department_repository),
+    employee_repository=Depends(get_employee_repository),
+    project_departments_repository=Depends(get_project_departments_repository),
+    time_entry_repository=Depends(get_project_time_entry_repository),
+) -> ProjectService:
+    return ProjectService(
+        project_repository,
+        department_repository,
+        employee_repository,
+        project_departments_repository,
+        time_entry_repository,
     )
