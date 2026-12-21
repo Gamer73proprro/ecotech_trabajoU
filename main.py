@@ -6,6 +6,7 @@ from api.routes.external import router as external_router
 from api.routes.departments import router as departments_router
 from api.routes.projects import router as projects_router
 from api.routes.users import router as users_router
+from api.services.errors import ServiceError
 
 app = FastAPI(
     title="EcoTech Solutions API",
@@ -21,6 +22,14 @@ async def handle_database_error(_request: Request, _error: Error) -> JSONRespons
     return JSONResponse(
         status_code=503,
         content={"detail": "La base de datos no está disponible."},
+    )
+
+
+@app.exception_handler(ServiceError)
+async def handle_service_error(_request: Request, error: ServiceError) -> JSONResponse:
+    return JSONResponse(
+        status_code=error.status_code,
+        content={"detail": str(error)},
     )
 
 

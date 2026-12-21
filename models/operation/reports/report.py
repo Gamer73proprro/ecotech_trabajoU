@@ -9,11 +9,15 @@ class Report(ABC):
     def report_data(self):
         return self.__report_data
 
+    @property
+    def report_name(self):
+        return self.__report_name
+
     def get_report_name(self):
-            return self.__report_name
+        return self.__report_name
 
     def get_report_data(self):
-        pass
+        return self.__report_data
 
     @abstractmethod
     def export_report(self, file_format: str) -> bytes:
